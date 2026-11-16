@@ -104,6 +104,10 @@
       "sha256": "a3a0b4d8e6cf3f25a5a04ba11ad7afb88a94482723e9d135c2a3fe75099ab748"
     },
     {
+      "path": "sql/migrations/019_generation_lock_order.sql",
+      "sha256": "8b964858ced2b87a3f78180c84759240a114c1c0486949de5363b000b71e49b7"
+    },
+    {
       "path": "sql/rollback/disable_trigger.sql",
       "sha256": "8450b6935e8934d4b74d8aba5b0f914d887ea4ebbc3729150b23703150e5949d"
     },

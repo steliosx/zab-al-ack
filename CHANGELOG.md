@@ -31,6 +31,11 @@
   contract (Z1, Z3, X1 vectors). It finds a lock-order inversion between staging
   inside alrust's transaction and the projection (a possible deadlock) and
   recommends a Zabalack forward migration before any adapter is registered.
+- Forward migration 019 makes `stage_generation()` and `project()` take the alert row
+  before the per-alert generation lock (R38). A host that locks the row before it
+  stages, as alrust does, can no longer deadlock against a projection. No check,
+  write or grant changes; schema stays 5; reseal explicitly. Planned action-sync is
+  now 020.
 
 - Forward migration 018 refuses retry of a coalesced secondary action and names
   the existing primary action. It does not redirect, extend a deadline, settle an
