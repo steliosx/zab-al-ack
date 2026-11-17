@@ -382,6 +382,12 @@ class LedgerMachine(RuleBasedStateMachine):
 
     def retry(self, action):
         before = self.inspect(action)
+        if action.effect.primary != action.aid:
+            # 018: a coalesced secondary is refused, before any state check,
+            # and the refusal changes nothing.
+            self.denied("operator", "retry", "non-primary action cannot be retried", action_id=action.aid)
+            assert self.inspect(action) == before
+            return
         if action.expired or action.effect.terminal in {"ok", "expired"}:
             self.denied("operator", "retry", "terminal/expired", action_id=action.aid)
             return
@@ -564,6 +570,27 @@ def test_generated_delivery_ledger(pg_lab, focus, record_property):
                         + "".join(traceback.format_exception(error)))
         path.chmod(0o600)
         raise
+
+
+@pytest.mark.parametrize("expired", [False, True])
+def test_generated_model_expects_018_refusal_of_a_coalesced_secondary_retry(pg_lab, expired):
+    """The sequence the nightly profile found: the model retried a secondary action.
+
+    Fixed here because the PR profile's eight examples did not reach it.
+    """
+    machine = LedgerMachine(pg_lab, "late_response")
+    try:
+        primary = machine.new_action()
+        secondary = machine.new_action()
+        assert secondary.effect is primary.effect and secondary.effect.primary == primary.aid
+        if expired:
+            machine.expire_action(secondary)
+        # retry() asserts the refusal text and that the row is unchanged.
+        machine.retry(secondary)
+        assert machine.inspect(secondary)["attempts"] == 0
+        machine.retry(primary)
+    finally:
+        machine.teardown()
 
 
 def test_T9_T31_settled_no_effect_expiry_allows_fresh_explicit_action(pg_lab):
