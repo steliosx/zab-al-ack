@@ -1374,3 +1374,36 @@ stay bound to their revisions. The first execution is the hosted native CI job o
 the commit that carries this change, and the deployment lab on 18.7 remains NOT_RUN
 until it is dispatched. The PGlite WASM engine stays 18.3. No tag, release or
 deployment is authorized here.
+
+## R38 — Generation lock order: the alert row first (migration 019, 16 November 2026)
+
+Owner instruction (16 November 2026): write the lock-order correction that
+`docs/alrust-integration.md` (F1) recommends. Migration 008 gave
+`stage_generation()` and `project()` one rule: the per-alert generation advisory
+lock, then the alert row `FOR UPDATE`. alrust's acknowledgement transaction locks
+the alert row first and only then calls `stage_generation()`, so an
+acknowledgement and a projection of the same alert could deadlock.
+
+Migration 019 replaces both bodies forward-only. Each now takes the alert row,
+then the generation lock. In `project()` the order is the `actions` row, the
+alert row, then the generation lock; no acknowledgement path locks an `actions`
+row, so the orders cannot form a cycle. Only the position of the two lock
+statements and their comments change (`tools/migration_function_diff.py`); every
+check, write, grant and result is the same. `CREATE OR REPLACE` keeps the
+application role's `EXECUTE` grant on `stage_generation()`, and 019 re-grants
+`project()` to `zabalack_worker` as 008 does. Schema stays 5. 019 records the new
+routine digest; the seal must be renewed with `13_reseal.sql`, as after 017 and 018.
+
+Planned action-sync moves from 019 to 020 (`DESIGN_0.2.0_ACTION_SYNC.md`,
+`DESIGN_0.2.0_F1_SOURCE_BINDING.md`); a later migration that redefines either
+function keeps the alert row before the generation lock.
+
+Tests: a file-level check that 019 has 008's statements, only reordered, with the
+row first; single-session checks of the installed order, grants, digest and health
+after a fresh install and a populated upgrade from the 008 bodies (PGlite and
+native); and native two-session cases. The existing case that held the old order
+is inverted, and a new case reproduces alrust's shape: a session holding the row
+stages while a projection waits, with no deadlock. The native cases run only on
+native PostgreSQL; their first execution is hosted CI. This correction does not
+register any alrust adapter and does not qualify Zabalack on alrust. No tag,
+release or deployment is authorized here.
