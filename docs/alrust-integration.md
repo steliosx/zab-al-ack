@@ -92,19 +92,22 @@ the alert row (`take_action`), and the capture trigger fires in alrust's own
   alert rows. The capture trigger (`015_source_binding.sql`) and
   `capture_health()` take no row or advisory locks.
 
-**Recommended fix (Zabalack side):** a forward migration in which
-`stage_generation()` and `project()` take the alert row before the generation
-lock. Then:
+**Fix (Zabalack side): migration 019** (R38, owner instruction of 16 November
+2026). `stage_generation()` and `project()` now take the alert row before the
+generation lock. Then:
 - alrust: alert row, then generation lock;
 - the Alerta path (staging in its own transaction): the same order;
 - the projection: `actions` row, alert row, generation lock. The
   acknowledgement path never locks an `actions` row, so this cannot cycle.
 
-The fix needs native PostgreSQL tests with two concurrent sessions. The
-alternative is that alrust takes the generation lock before it locks the row,
-through a Zabalack function. That ties alrust to a Zabalack lock detail, so
-this page does not recommend it. **The adapter must not be registered before
-F1 is fixed on one side.**
+Its native two-session tests (`tests/postgres/test_native_generation_fence.py`)
+include alrust's shape: a session that holds the alert row stages while a
+projection waits. They run only on native PostgreSQL, and their first execution
+is hosted CI. The alternative, that alrust takes the generation lock before it
+locks the row through a Zabalack function, would tie alrust to a Zabalack lock
+detail; this page does not recommend it. **The adapter must not be registered
+before 019 is installed, its native tests have passed, and alrust's own review
+has run.**
 
 ### F2. Health probe: run it before the row lock
 
@@ -167,10 +170,10 @@ should use one too.
 
 ### What Z1 needs before it is complete
 
-The F1 fix and its native tests. Then, once alrust registers the adapter and
-an operator can get a token through the login flow (stage L), Zabalack's
-capture tests run against alrust (spec section 7). That is Zabalack's CI work.
-It does not run before then.
+Migration 019 and its native tests (first run in hosted CI). Then, once alrust
+registers the adapter and an operator can get a token through the login flow
+(stage L), Zabalack's capture tests run against alrust (spec section 7). That
+is Zabalack's CI work. It does not run before then.
 
 ## 4. Signing test vectors (X1)
 

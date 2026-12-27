@@ -244,13 +244,15 @@ ROW_LOCK_NOWAIT = "SELECT id FROM public.alerts WHERE id=%s FOR UPDATE NOWAIT"
 
 @pytest.mark.parametrize("contender", ["projection", "staging"])
 @pytest.mark.parametrize("held", ["row", "generation"])
-def test_T41_native_staging_and_projection_take_the_generation_lock_then_the_row(native, contender, held):
-    """Both take the generation lock first and the alert row second, so they
-    can only queue, never deadlock. Each is made to wait on one lock held
-    alone, and probed from the holding session: waiting on the row, it must
-    already hold the generation lock (the holder's try-lock fails); waiting on
-    the generation lock, it must hold no row lock (the holder's NOWAIT row
-    lock succeeds). Either function taking the row first fails the case."""
+def test_T41_native_staging_and_projection_take_the_row_then_the_generation_lock(native, contender, held):
+    """Since 019 both take the alert row first and the generation lock second:
+    the order a caller that already holds the row (alrust locks it before it
+    stages) forces on the staging. So they can only queue, never deadlock. Each
+    is made to wait on one lock held alone, and probed from the holding
+    session: waiting on the row, it must hold no generation lock (the holder's
+    try-lock succeeds); waiting on the generation lock, it must already hold
+    the row (the holder's NOWAIT row lock is refused). Either function taking
+    the generation lock first fails the case."""
     alert_id, event_id, first = stage(native, issued=datetime.now(timezone.utc))
     fire_ack(native, alert_id, first)
     verify_through_worker_call(native, first)
@@ -270,13 +272,15 @@ def test_T41_native_staging_and_projection_take_the_generation_lock_then_the_row
         blocked.join(timeout=2)
         assert blocked.is_alive(), f"the {contender} must wait for the held {held} lock"
         if held == "row":
-            assert holder.probe(TRY_GENERATION_LOCK, (alert_id,))[0] is False, \
-                f"the {contender} waits on the row already holding the generation lock"
+            assert holder.probe(TRY_GENERATION_LOCK, (alert_id,))[0] is True, \
+                f"the {contender} waits on the row holding no generation lock"
         else:
-            try:
+            # The refusal is expected; the savepoint keeps the holder's
+            # transaction usable so it can still commit and release.
+            holder.run("SAVEPOINT row_probe")
+            with pytest.raises(psycopg.errors.LockNotAvailable):
                 holder.probe(ROW_LOCK_NOWAIT, (alert_id,))
-            except psycopg.errors.LockNotAvailable:
-                pytest.fail(f"the {contender} took the row before the generation lock")
+            holder.run("ROLLBACK TO SAVEPOINT row_probe")
     blocked.join(timeout=BARRIER_TIMEOUT)
     assert not blocked.is_alive() and results, f"the {contender} completed once the holder committed"
     if contender == "projection":
@@ -285,6 +289,39 @@ def test_T41_native_staging_and_projection_take_the_generation_lock_then_the_row
     else:
         assert results[0] > 0 and newest(native, alert_id) == second["action_id"]
         assert [row[0] for row in fence(native, alert_id)] == [first["action_id"], second["action_id"]]
+
+
+def test_T41_native_a_caller_holding_the_row_stages_while_a_projection_waits(native):
+    """alrust's acknowledgement transaction locks the alert row, and only then
+    stages. A projection of the same alert that starts in between must wait on
+    the row without the generation lock, so the holder's staging takes the
+    generation lock at once and nothing deadlocks. With 008's order the
+    projection held the generation lock while it waited on the row, and the
+    holder's staging then waited on the projection: PostgreSQL would cancel one
+    of them as a deadlock, and this case would fail."""
+    alert_id, event_id, first = stage(native, issued=datetime.now(timezone.utc))
+    fire_ack(native, alert_id, first)
+    verify_through_worker_call(native, first)
+    second = intent_for(alert_id, event_id)
+    results = []
+
+    def contend():
+        results.append(project(native, first["action_id"]))
+    with HeldTransaction(native, "alerta_app", ROW_LOCK, (alert_id,)) as holder:
+        blocked = threading.Thread(target=contend, daemon=True)
+        blocked.start()
+        blocked.join(timeout=2)
+        assert blocked.is_alive(), "the projection must wait for the held alert row"
+        staged = holder.probe("SELECT zabalack.stage_generation(%s,%s,%s)",
+                              (alert_id, second["action_id"], Jsonb(second)))[0]
+        assert staged > 0, "the holder staged in its own transaction while the projection waited"
+        assert blocked.is_alive(), "the projection still waits for the row until the holder commits"
+    blocked.join(timeout=BARRIER_TIMEOUT)
+    assert not blocked.is_alive() and results, "the projection completed once the holder committed"
+    assert results == ["projection_action_generation_mismatch"], \
+        "the holder's newer staging is current, so the older action does not project"
+    assert newest(native, alert_id) == second["action_id"]
+    assert [row[0] for row in fence(native, alert_id)] == [first["action_id"], second["action_id"]]
 
 
 def test_T41_native_only_one_sweep_runs_at_a_time(native):

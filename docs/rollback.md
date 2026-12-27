@@ -234,3 +234,16 @@ If correction is needed, keep outbound writes fenced and add a reviewed forward
 migration. Do not edit 001–018, remove ledger rows, reset checksums or manufacture
 a replacement action. A reported primary UUID is for inspection, not permission
 to replay it. Existing uncertainty, lifetime, circuit and lease gates still apply.
+
+## Migration 019: generation lock order
+
+Apply through the checksum migration runner after 018, with acknowledgements
+fenced as above, then run the approved `13_reseal.sql` workflow. Schema remains 5;
+no rows or history are rewritten and the migration never reseals itself.
+`stage_generation()` and `project()` now take the alert row before the per-alert
+generation lock. Every check, write, grant and result is unchanged.
+
+If correction is needed, keep outbound writes fenced and add a reviewed forward
+migration. Do not edit 001–019, restore 008's bodies by hand, reset checksums or
+remove ledger rows. A later migration that redefines either function keeps the
+alert row before the generation lock.
