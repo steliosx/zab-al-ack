@@ -228,9 +228,9 @@ old and new commits were compared for the inputs these workflows pass:
   6.3.1, so every producer and consumer in a run uses the same client.
 
 checkout and setup-python stay at v5.1.0 and v6.3.0 (Dependabot #7 and #5).
-They are also pinned in `forgehold-lane.yml` and `forgehold-smoke.yml`, which
-are byte-for-byte copies of the Forgehold session's templates; those pins
-change there first, not here (see "Forgehold lane" and "Forgehold smoke").
+They were held back for the Forgehold templates; those workflows are removed
+(see "Forgehold lane workflows: removed"), so the two pins can now move in
+their own reviewed change.
 
 The download action is pinned to
 [`actions/download-artifact` v8.0.2](https://github.com/actions/download-artifact/tree/9000827ccba6bdab643e8b6fd33ac0654aef8333),
@@ -289,60 +289,26 @@ trust gate that refuses outside revisions is kept as defence in depth. Workflow
 configuration alone is not a run result: the PR introducing this change is the
 first execution of the hosted lane for the full job set.
 
-## Forgehold lane (owner decisions, 9 and 15 October 2026)
+## Forgehold lane workflows: removed (owner decision, 7 December 2026)
 
-`.github/workflows/forgehold-lane.yml` is the Forgehold session's dispatch-only
-workflow, adopted onto `main` byte for byte from branch `forgehold/lane`
-(commit `113235f0`, file SHA-256
-`fdaa73abbc4ccde89d7aae088b41f57ada78a6f1d73c85de8bc01eb6024d0917`). It holds one
-job, `quality` (ruff, mypy, `pip check` through `tools/run_quality.py`, the same
-install and run as `ci.yml`'s quality job), on `runs-on: [self-hosted, Linux,
-X64, forgehold]`. It triggers only on `workflow_dispatch`; pushing the file starts
-nothing. The Forgehold lane dispatches it through its local Preloop engine in one
-ephemeral SmolVM, not through GitHub's dispatch API, and reports one App check
-run named `quality`. The owner permitted local self-hosted execution for the
-Zabalack, Alrust, Voalack and Forgehold jobs on 9 October 2026 and approved this
-adoption on 15 October 2026. It adds no evidence pack and no artifact upload; the
-hosted `ci.yml` jobs remain the candidate evidence. The runner, its registration
-and its host boundaries belong to the Forgehold session.
+The Forgehold laptop lane is stopped. By owner decision of 7 December 2026,
+relayed by the Forgehold session, its jobs move to GitHub-hosted CI. The lane's
+queue stopped at a laptop restart that day and stays stopped; jobs on
+`[self-hosted, Linux, X64, forgehold]` no longer get a runner. This repository
+therefore removes its three dispatch-only Forgehold workflows:
 
-## Forgehold smoke (30 October 2026)
+- `forgehold-lane.yml` (job `quality`, adopted 15 October 2026, PR #54): it ran
+  the same install and `tools/run_quality.py` as `ci.yml`'s `quality` job, which
+  already runs on the hosted `ubuntu-24.04` runner for every push, pull request
+  and schedule. Nothing is lost.
+- `forgehold-smoke.yml` (30 October 2026, PR #67) and
+  `forgehold-probe-docker.yml` (1 November 2026, PR #73): they tested only the
+  lane (checkout equality markers; whether the lane's guest could run Docker)
+  and produced no candidate evidence.
 
-`.github/workflows/forgehold-smoke.yml` is a second dispatch-only workflow for
-the Forgehold lane: one job, `smoke`, on `runs-on: [self-hosted, Linux, X64,
-forgehold]`, a three-minute timeout, `contents: read`, a pinned
-`actions/checkout` without persisted credentials, and no install, build or
-upload. Its only checks are that the checked-out commit equals `GITHUB_SHA` and
-that two `FH_SMOKE` marker lines are printed. Those checks do not establish App
-provenance, guest isolation, admission, cleanup or custody of a run through the
-lane; any such claim needs the lane's own evidence. The file is copied byte for
-byte from the Forgehold session's template (version 2, SHA-256
-`1628a3efa5c9b45716b7b50cc3c2d453ce0d74e34c2deeed7b4496095478b23e`), which that session keeps identical
-across the Alrust, Voalack, Forgehold and Zabalack repositories and pins by hash
-in its queue; change it there, not here. Pushing it starts nothing. The request
-to add it reached this repository on 30 October 2026 as an owner priority
-relayed by the Forgehold session in an unsigned coordination note. Adopting and
-dispatching it remains the Forgehold lane's responsibility under its own owner
-decisions, separate from this repository's source review. It produces no
-candidate evidence.
-
-## Forgehold Docker probe (owner decision, 1 November 2026)
-
-`.github/workflows/forgehold-probe-docker.yml` is a third dispatch-only workflow for
-the Forgehold lane. Its one job, `docker`, runs on `[self-hosted, Linux, X64,
-forgehold]` with a four-minute timeout, `contents: read`, no checkout, no action and
-no secrets. It only observes whether the lane's guest can run Docker. It prints one
-`PROBE_DOCKER` JSON line each for the Docker CLI, the daemon, a `docker run --rm
-hello-world` and Docker Compose v2, and then a final completion line. The lines carry only
-fixed outcome codes, return codes, a hello-world yes/no and versions that match a strict
-pattern; Docker's own output is never printed, and its error stream is discarded. The job ends 0
-whatever Docker's state is, so the result is in those lines, not in the job status.
-The answer decides whether this repository's native job, which starts PostgreSQL and
-PgBouncer with Docker, could ever run in the lane. The probe produces no candidate
-evidence. The file is copied byte for byte from the Forgehold session's template
-(version 2, SHA-256
-`ee0c9c786c2cf0dbf121e0d2306b99ea7a48499a085bcfd787aabd43f1607c03`), which that
-session pins by hash in its queue; change it there, not here.
+The earlier records of these workflows (README checkpoints, CHANGELOG, release
+notes) are history and stay as written. Every workflow in this repository now
+runs on the hosted `ubuntu-24.04` runner.
 
 ## Ledger soak (owner decision, 29 October 2026)
 
@@ -356,8 +322,9 @@ runners, with its own concurrency group (`Ledger soak-<ref>`). Its purpose is
 volume: rare ledger interleavings that the daily run reaches only every few
 nights. The owner's condition is free usage only: this public repository's
 standard hosted runners; no paid runners or minutes are to be enabled. If
-GitHub stops starting these jobs, the soak moves to the Forgehold laptop lane
-(above), coordinated with the Forgehold session, not to paid minutes. Soak runs
+GitHub stops starting these jobs, the soak stops and the owner decides what
+follows; it does not move to paid minutes. (The earlier fallback, the Forgehold
+laptop lane, was stopped on 7 December 2026.) Soak runs
 are exploration, not candidate evidence. A failing focus and its minimized
 sequence reach the job log as allowlisted facts; the raw files stay on the
 runner (`docs/stateful-testing.md`).

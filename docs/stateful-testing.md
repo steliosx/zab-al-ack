@@ -89,7 +89,8 @@ interleavings by volume: the 28 and 29 October 2026 defects (R30, R31) each took
 roughly ten unseeded passes to reach. It uses only the free standard
 GitHub-hosted runners of this public repository; by owner decision (29 October
 2026) no paid Actions usage is enabled, and if GitHub stops starting these jobs
-the soak moves to the Forgehold laptop lane instead. A failing focus and its
+the soak stops and the owner decides what follows (the earlier fallback, the
+Forgehold laptop lane, was stopped on 7 December 2026). A failing focus and its
 minimized sequence reach the job log as allowlisted facts, as above; the raw
 counterexample file and the example database remain on the runner.
 

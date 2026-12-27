@@ -661,39 +661,21 @@ def test_service_workflow_requires_explicit_enablement_and_exports_only_fixed_re
 def test_every_active_job_runs_on_the_hosted_ubuntu_2404_runner_by_owner_decision():
     # Owner decision 2026-10-10: GitHub-hosted ubuntu-24.04 for every job while the dedicated
     # ARM64 runner is held; see docs/ci-evidence.md "Hosted execution for the beta".
-    # Owner decisions 2026-10-09 and 2026-10-15: the Forgehold lane's quality job may run on
-    # the local Forgehold runner; see docs/ci-evidence.md "Forgehold lane".
     # Owner decision 2026-10-29: the ledger soak calls ci.yml, so its jobs run where ci.yml's
     # do (free standard hosted runners only); see docs/ci-evidence.md "Ledger soak".
-    # Owner priority relayed (unsigned) by the Forgehold session 2026-10-30: one dispatch-only smoke job
-    # on the local Forgehold runner, identical in all four repositories; see docs/ci-evidence.md
-    # "Forgehold smoke".
-    # Owner decision 2026-11-01: one dispatch-only Docker probe on the local Forgehold runner,
-    # copied byte for byte from the Forgehold session's template; see docs/ci-evidence.md
-    # "Forgehold Docker probe".
+    # Owner decision 2026-12-07: the Forgehold laptop lane is stopped and its three dispatch-only
+    # workflows are removed; every job runs on the hosted runner. See docs/ci-evidence.md
+    # "Forgehold lane workflows: removed".
     paths = list((ROOT / '.github/workflows').glob('*.yml'))
     assert {path.name for path in paths} == {'ci.yml', 'security.yml', 'codeql.yml', 'deployment-e2e.yml',
-                                             'forgehold-lane.yml', 'forgehold-smoke.yml', 'forgehold-probe-docker.yml',
                                              'soak.yml'}
     for path in paths:
         workflow = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
-        if path.name == 'forgehold-lane.yml':
-            assert set(workflow['on']) == {'workflow_dispatch'}
-            assert set(workflow['jobs']) == {'quality'}
-        if path.name == 'forgehold-smoke.yml':
-            assert set(workflow['on']) == {'workflow_dispatch'}
-            assert set(workflow['jobs']) == {'smoke'}
-        if path.name == 'forgehold-probe-docker.yml':
-            assert set(workflow['on']) == {'workflow_dispatch'}
-            assert set(workflow['jobs']) == {'docker'}
         if path.name == 'soak.yml':
             assert workflow['jobs'] == {'soak': {'uses': './.github/workflows/ci.yml'}}
             continue
         for job in workflow['jobs'].values():
-            if path.name in ('forgehold-lane.yml', 'forgehold-smoke.yml', 'forgehold-probe-docker.yml'):
-                assert job['runs-on'] == ['self-hosted', 'Linux', 'X64', 'forgehold']
-            else:
-                assert job['runs-on'] == 'ubuntu-24.04'
+            assert job['runs-on'] == 'ubuntu-24.04'
             assert 'continue-on-error' not in job
             for step in job['steps']:
                 # Context comes from Actions; local preflight must never forge it.

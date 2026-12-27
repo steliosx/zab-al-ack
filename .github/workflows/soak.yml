@@ -8,7 +8,8 @@
 #
 # Free standard GitHub-hosted runners only (public repository). Owner decision,
 # 29 October 2026: no paid Actions usage; if GitHub stops starting these jobs,
-# the soak moves to the Forgehold laptop lane rather than to paid minutes.
+# the soak stops and the owner decides what follows (the Forgehold laptop lane,
+# the earlier fallback, was stopped on 7 December 2026).
 name: Ledger soak
 
 on:

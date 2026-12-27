@@ -2,6 +2,11 @@
 
 ## 0.2.0a2 — 2026-11-08 (development candidate, unpublished)
 
+- CI: the three dispatch-only Forgehold workflows (`forgehold-lane.yml`,
+  `forgehold-smoke.yml`, `forgehold-probe-docker.yml`) are removed. The
+  Forgehold laptop lane was stopped by owner decision on 7 December 2026; its
+  `quality` job duplicated `ci.yml`'s hosted `quality` job, and the other two
+  tested only the lane. Every workflow now runs on the hosted runner.
 - Release inputs: the SQL identity manifest lists migrations 017 and 018, and the
   sdist now carries the two `docs/` generator scripts that the source archive
   already carried (`MANIFEST.in`). Without these, the package job's audit and
